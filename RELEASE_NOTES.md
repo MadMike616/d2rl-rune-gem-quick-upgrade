@@ -1,5 +1,7 @@
-## Changes
+# Rune Gem Quick Upgrade 1.1.80
 
-- Successful first-run file setup now records a completion token in the plugin TOML and is skipped on later launches.
-- Existing installations and user settings are preserved; unsuccessful setup can be retried.
-- Later launches use the installed tables without repeating base-file copies.
+- Restore upgrade/downgrade input handling on D2RLoader 1.4.1.
+- Handle equivalent three-character item-code padding correctly.
+- Preserve recipe, material-count, ownership and transaction checks.
+
+Windows x64; D2RLoader 1.4.1-beta, Plugin ABI 5. Preserve existing configuration and user data when updating.

@@ -73,6 +73,9 @@ constexpr std::uint8_t RecipeInputCount = 3;
 constexpr std::uint32_t MaximumWithdrawalPolls = 300;
 constexpr std::size_t MaximumConfigBytes = 16384;
 constexpr std::size_t MaximumTemporarySpriteCodes = MaxRecipeInputs + MaxRecipeOutputs;
+constexpr std::uint32_t CanonicalItemCode(std::uint32_t code) noexcept {
+    return (code>>24)==0 ? code|0x20000000u : code;
+}
 constexpr std::uint32_t HoradricCubeCode = D2RL::Items::MakeItemCode("box");
 constexpr std::uint32_t RejuvenationPotionCode = D2RL::Items::MakeItemCode("rvs");
 constexpr std::uint32_t FullRejuvenationPotionCode = D2RL::Items::MakeItemCode("rvl");
@@ -94,7 +97,8 @@ constexpr char DefaultConfig[] =
     "use_three_runes_for_all_upgrades = false\n"
     "# When enabled, rune downgrades return one fewer rune than the effective upgrade cost (minimum 1).\n"
     "downgrade_returns_one_less_rune = false\n"
-    "allow_without_cube = false\n";
+    "allow_without_cube = false\n"
+    "\n[iht]\nexclude = false\n";
 constexpr std::uint64_t AdvancedStashRightClickCommand = 0x02D5172CAC7C938CULL;
 constexpr std::uint64_t InventoryItemRendererRva = 0x2A72D0;
 constexpr std::array<std::uint8_t, 32> AdvancedStashSlotInputExpected{
@@ -194,12 +198,7 @@ constexpr std::array<std::uint8_t, 32> InventoryItemWidgetDrawExpected{
     0xFE, 0xFF, 0xE8, 0x99, 0x2C, 0xF3, 0xFF, 0x48,
     0x8B, 0xD8, 0x48, 0x85, 0xC0, 0x74, 0x3D, 0x80,
 };
-constexpr std::array<std::uint8_t, 32> InventorySlotWidgetDrawExpected{
-    0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0xE8, 0xC5,
-    0xEE, 0xF4, 0xFF, 0x48, 0x8B, 0xD8, 0x48, 0x85,
-    0xC0, 0x74, 0x30, 0x33, 0xD2, 0x48, 0x8B, 0xC8,
-    0xE8, 0x73, 0xC9, 0x5C, 0x00, 0xE8, 0x6E, 0x7F,
-};
+constexpr std::array<std::uint8_t, 34> InventorySlotWidgetDrawExpected{0x40,0x53,0x48,0x83,0xEC,0x20,0xE8,0xC5,0xEE,0xF4,0xFF,0x48,0x8B,0xD8,0x48,0x85,0xC0,0x74,0x30,0x33,0xD2,0x48,0x8B,0xC8,0xE8,0x73,0xC9,0x5C,0x00,0xE8,0x72,0x51,0xB8,0x03};
 
 using AdvancedStashSlotInputHandler = void(__fastcall*)(void*, std::uintptr_t) noexcept;
 using AdvancedStashSlotCounterGetter = void*(__fastcall*)(void*) noexcept;
@@ -225,7 +224,7 @@ constexpr D2RL::PluginInfo PluginInfo {
     .abiVersion  = D2RL_PLUGIN_ABI_VERSION,
     .id          = PluginId,
     .name        = "Rune Gem Quick Upgrade",
-    .version     = "1.1.77",
+    .version     = "1.1.80",
     .author      = "MadMike",
     .description = "Upgrade with Shift + right-click; downgrade with Alt + right-click.",
     .flags       = D2RL::PluginFlags::Client | D2RL::PluginFlags::NativeHooks,
@@ -257,6 +256,7 @@ enum class SlotAction : std::uint8_t {
 };
 
 thread_local SlotAction ActiveSlotAction{SlotAction::None};
+thread_local bool ActiveSlotDispatched{};
 thread_local void* ActiveInputWidget{};
 AdvancedStashSlotInputHandler OriginalAdvancedStashSlotInputHandler{};
 ItemWidgetInputHandler OriginalItemWidgetInputHandler{};
@@ -1692,7 +1692,8 @@ auto __cdecl CollectContainerItem(const D2RL::PluginContext*, const D2RL::Items:
         return D2RL::Inventory::IterationAction::Continue;
     }
     try {
-        collection->items->items.push_back(*item);
+        auto canonical=*item;canonical.code=CanonicalItemCode(canonical.code);
+        collection->items->items.push_back(canonical);
     } catch (...) {
         collection->items->allocationFailed = true;
         return D2RL::Inventory::IterationAction::Stop;
@@ -1869,7 +1870,7 @@ auto ShouldHideTemporarySprite(void* widget, void* item) noexcept -> bool {
         return false;
     }
 
-    const std::uint32_t itemCode = GetNativeItemCode(item);
+    const std::uint32_t itemCode = CanonicalItemCode(GetNativeItemCode(item));
     if (!IsTemporarySpriteCode(itemCode)) {
         return false;
     }
@@ -1911,13 +1912,13 @@ auto __fastcall DrawInventorySlotWidgetWithTemporarySlotsHidden(void* widget) no
     if (original == nullptr) {
         return;
     }
-    if (widget != nullptr && MainImageBase != 0) {
+    if (widget != nullptr && MainImageBase != 0
+        && HideTemporaryInventoryWidgets.load(std::memory_order_acquire)) {
         std::uintptr_t widgetVtable{};
         SIZE_T bytesRead{};
         if (ReadProcessMemory(GetCurrentProcess(), widget, &widgetVtable, sizeof(widgetVtable), &bytesRead)
             && bytesRead == sizeof(widgetVtable)) {
-            if (widgetVtable == MainImageBase + InventorySlotWidgetVtableRva
-                && HideTemporaryInventoryWidgets.load(std::memory_order_acquire)) {
+            if (widgetVtable == MainImageBase + InventorySlotWidgetVtableRva) {
                 return;
             }
         }
@@ -1947,7 +1948,7 @@ auto __cdecl FindHoradricCubeInInventory(const D2RL::PluginContext*, const D2RL:
     if (state == nullptr || item == nullptr || item->structSize < D2RL::Items::ItemInfoRequiredSize) {
         return D2RL::Inventory::IterationAction::Stop;
     }
-    if (item->container == D2RL::Items::ItemContainer::Inventory && item->code == HoradricCubeCode) {
+    if (item->container == D2RL::Items::ItemContainer::Inventory && CanonicalItemCode(item->code) == HoradricCubeCode) {
         state->found = true;
         return D2RL::Inventory::IterationAction::Stop;
     }
@@ -2044,7 +2045,7 @@ auto MarkAdvancedStashItemIdentified(void* nativeItem, std::uint32_t expectedCod
     // identity and type are the occupancy checks for this operation.
     if (nativeItem == nullptr || expectedCode == 0 || GetNativeUnitId == nullptr
         || GetNativeItemCode == nullptr
-        || GetNativeUnitId(nativeItem) < 0 || GetNativeItemCode(nativeItem) != expectedCode) {
+        || GetNativeUnitId(nativeItem) < 0 || CanonicalItemCode(GetNativeItemCode(nativeItem)) != expectedCode) {
         return false;
     }
 
@@ -2134,7 +2135,7 @@ void __cdecl TransferNativeOutputToAdvancedStash(const D2RL::PluginContext* cont
         || GetLocalDataContext == nullptr || GetLocalPlayer == nullptr
         || GetAdvancedStashDestination == nullptr || TransferItemToInventoryPage == nullptr
         || FinishInventoryInteraction == nullptr
-        || GetNativeItemCode(nativeItem) != state->expectedCode
+        || CanonicalItemCode(GetNativeItemCode(nativeItem)) != state->expectedCode
         || GetNativeUnitId(nativeItem) < 0) {
         return;
     }
@@ -2410,7 +2411,7 @@ void __cdecl BeginNativeSlotUpgradeOnGameThread(const D2RL::PluginContext* conte
             || bytesRead != sizeof(unitFields)
             || unitFields[0] != 4
             || GetNativeUnitId == nullptr || GetNativeUnitId(counterItem) < 0
-            || GetNativeItemCode == nullptr || GetNativeItemCode(counterItem) != PendingSlotRequest.clickedCode) {
+            || GetNativeItemCode == nullptr || CanonicalItemCode(GetNativeItemCode(counterItem)) != PendingSlotRequest.clickedCode) {
             context->LogWarn("The Crafting slot's native item identity did not match the clicked recipe; no items were withdrawn.");
             FinishNativeSlotUpgrade();
             return;
@@ -2457,7 +2458,7 @@ void __cdecl BeginNativeSlotUpgradeOnGameThread(const D2RL::PluginContext* conte
             }
             void* const stashItem = FindAdvancedStashSlotByClass(stashOwner, itemClass->second);
             if (stashItem == nullptr || GetNativeUnitId(stashItem) < 0
-                || GetNativeItemCode(stashItem) != ingredient.code) {
+                || CanonicalItemCode(GetNativeItemCode(stashItem)) != ingredient.code) {
                 FinishNativeSlotUpgrade();
                 return;
             }
@@ -2554,7 +2555,7 @@ auto TryHandleAdvancedStashSlotClick(const D2RL::PluginContext* context, void* w
     if (counterItem == nullptr || GetNativeUnitId(counterItem) < 0) {
         return false;
     }
-    const std::uint32_t slotCode = GetNativeItemCode(counterItem);
+    const std::uint32_t slotCode = CanonicalItemCode(GetNativeItemCode(counterItem));
     if (!IsCraftingSlotCode(slotCode)) {
         return false;
     }
@@ -2593,7 +2594,7 @@ auto __fastcall HandleAdvancedStashSlotInput(void* widget, std::uintptr_t eventS
             && bytesRead == sizeof(widgetVtable)
             && widgetVtable == MainImageBase + AdvancedStashSlotVtableRva) {
             void* const item = GetAdvancedStashSlotCounterItem(widget);
-            const std::uint32_t code = item != nullptr ? GetNativeItemCode(item) : 0;
+            const std::uint32_t code = item != nullptr ? CanonicalItemCode(GetNativeItemCode(item)) : 0;
             if (GemItemCodes.contains(code) || RuneItemCodes.contains(code)) {
                 (void)MarkAdvancedStashItemIdentified(item, code);
             }
@@ -2629,7 +2630,7 @@ void __cdecl IdentifyLoadedAdvancedStashMaterials(const D2RL::PluginContext* con
             continue;
         }
         void* const item = FindAdvancedStashSlotByClass(stashOwner, itemClass->second);
-        if (item != nullptr && GetNativeItemCode(item) == code) {
+        if (item != nullptr && CanonicalItemCode(GetNativeItemCode(item)) == code) {
             (void)MarkAdvancedStashItemIdentified(item, code);
         }
     }
@@ -2687,7 +2688,7 @@ auto __fastcall ConsumeCurrentInputForUpgrade() noexcept -> void {
         if (ReadProcessMemory(GetCurrentProcess(), ActiveInputWidget, &widgetVtable, sizeof(widgetVtable), &bytesRead)
             && bytesRead == sizeof(widgetVtable)
             && widgetVtable == MainImageBase + AdvancedStashSlotVtableRva) {
-            (void)TryHandleAdvancedStashSlotClick(context, ActiveInputWidget, ActiveSlotAction);
+            ActiveSlotDispatched = TryHandleAdvancedStashSlotClick(context, ActiveInputWidget, ActiveSlotAction) || ActiveSlotDispatched;
         }
     }
 
@@ -2784,20 +2785,10 @@ auto InstallModifierKeyListener(const D2RL::PluginContext* context) noexcept -> 
 }
 
 auto __fastcall BridgeItemWidgetInput(void* widget, const void* message) noexcept -> void {
-    bool shiftDown{};
-    bool altDown{};
-    bool controlDown{};
-    if (ModifierKeyListenerActive.load(std::memory_order_acquire)) {
-        shiftDown = ShiftKeyState.load(std::memory_order_acquire) != 0;
-        altDown = AltKeyState.load(std::memory_order_acquire) != 0;
-        controlDown = ControlKeyState.load(std::memory_order_acquire) != 0;
-    } else {
-        shiftDown = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
-        altDown = (GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
-    }
-    // Ctrl+Shift is reserved by D2RLoader for moving items to the cube.
-    // Keep that gesture on the game's normal input path without running a recipe.
-    controlDown = controlDown || (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0;
+    const bool shiftDown = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
+    const bool altDown = (GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
+    // Ctrl+Shift remains the loader's ordinary move-to-cube gesture.
+    const bool controlDown = (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0;
     std::uint64_t commandHash{};
     SIZE_T bytesRead{};
     SlotAction slotAction{SlotAction::None};
@@ -2814,16 +2805,27 @@ auto __fastcall BridgeItemWidgetInput(void* widget, const void* message) noexcep
         }
     }
 
+    using IsConsumed = bool(__fastcall*)() noexcept;
+    static constexpr std::array<std::uint8_t,19> consumedWitness{
+        0x48,0x8B,0x05,0x99,0xA0,0xBF,0x02,0x48,0x85,0xC0,0x74,0x08,0x0F,0xB6,0x80,0xB8,0x00,0x00,0x00};
+    const bool consumedReaderReady = LoadContext && LoadContext->CheckExpectedBytes(0x8460D0,consumedWitness.data(),static_cast<std::uint32_t>(consumedWitness.size()));
+    const auto isConsumed = consumedReaderReady ? reinterpret_cast<IsConsumed>(MainImageBase+0x8460D0) : nullptr;
+    const bool wasConsumed = isConsumed && isConsumed();
     const SlotAction previousSlotAction = ActiveSlotAction;
+    const bool previousDispatched = ActiveSlotDispatched;
     void* const previousInputWidget = ActiveInputWidget;
     ActiveSlotAction = slotAction;
     ActiveInputWidget = widget;
+    ActiveSlotDispatched = false;
     const ItemWidgetInputHandler original = OriginalItemWidgetInputHandler;
-    if (original != nullptr) {
-        original(widget, message);
-    }
+    if (original != nullptr) original(widget, message);
+    // Loader 1.4 can set the root consume flag directly. Only a false-to-true
+    // transition caused by this widget is an accepted hit-tested activation.
+    if(slotAction!=SlotAction::None && !ActiveSlotDispatched && isConsumed && !wasConsumed && isConsumed())
+        (void)TryHandleAdvancedStashSlotClick(LoadContext,widget,slotAction);
     ActiveSlotAction = previousSlotAction;
     ActiveInputWidget = previousInputWidget;
+    ActiveSlotDispatched = previousDispatched;
 }
 
 auto InstallItemWidgetInputBridge(const D2RL::PluginContext* context) noexcept -> void {

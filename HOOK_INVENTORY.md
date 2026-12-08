@@ -6,11 +6,11 @@
 |---|---|
 | Plugin name | Rune Gem Quick Upgrade |
 | Plugin ID | rune-gem-quick-upgrade |
-| Release version | 1.1.77 |
-| Inventory updated | 2026-11-27 |
-| Source revision | v1.1.77 release source |
-| D2R build(s) audited | Not validated |
-| D2RLoader SDK / Plugin ABI | SDK 0.4.0 / Plugin ABI 4 |
+| Release version | 1.1.80 |
+| Inventory updated | 2026-12-08 |
+| Source revision | Release runtime/config SHA-256 f7f9fb4ff36a6b5c4b36ea3c4e888a4494ceb01b3d03c9db14fed5f81bde2380 |
+| D2R build(s) audited | D2R 3.4.95032 / loader-Core 1.4.1 read-only code; in-game retest pending |
+| D2RLoader SDK / Plugin ABI | SDK 0.5.0, ABI 5 |
 | Audit status | Complete |
 
 ## Scope and method
@@ -40,3 +40,12 @@ None identified in the current inventory; this is not a compatibility guarantee.
 The plugin reads Advanced Stash and inventory vtable entries to confirm widget types but does not replace those entries. Modifier listeners use D2RLoader's input service with a keyboard-state fallback; no operating-system input hook is installed. No game build was validated. The first launch installer uses a named Windows mutex to serialize table copies. It does not install an input or message hook. The existing identified flag write updates a live item instance rather than game code or a shared slot.
 
 Release 1.1.77 source review: TOML installation completion and configuration mirroring add no native hook, patch, vtable, or OS input-hook targets. Hook-site changes since the previous release: none. Startup completion was checked in the testing environment; the existing native validation limits above still apply.
+
+2026-12-06 optimization refresh: Skips native inventory-slot reads when temporary material hiding is inactive. The interception-site table and native byte-contract sources were compared with the baseline and are unchanged. SDK 0.5.0 / ABI 5 retained by user decision. Live testing is pending.
+
+ABI 5 migration (2026-12-06): source-owned hook sites and expected-byte witnesses are retained from this plugin's own baseline. Rebuilt for D2RLoader 1.4.0-beta. Existing audit limitations remain; in-game verification is pending.
+
+2026-12-07 follow-up: Reads physical modifier state on the UI input message; accepts the native root-consumed flag transition when loader handling bypasses UI_ConsumeCurrentInput, retaining hit-test, widget identity, recipe, quantity, ownership and transaction checks. Prevents duplicate dispatch of a click. Normalizes only equivalent three-character NUL/space code padding and requalifies the optional slot draw witness through its whole final CALL. No interception sites changed. Historical runtime claims above apply only to their named older baseline.
+
+
+Release preparation 2026-12-08: verified against the authoritative repaired source. Native profiles, assembly adapters, interception addresses and expected byte contracts are unchanged. Only the normal-probability Release build is distributed.

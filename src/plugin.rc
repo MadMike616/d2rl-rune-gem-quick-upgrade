@@ -5,8 +5,8 @@
 D2RL_PLUGIN_MANIFEST_RESOURCE_ID RCDATA { D2RL_PLUGIN_RESOURCE_DWORD(D2RL_PLUGIN_ABI_VERSION) }
 
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION 1,1,77,0
-PRODUCTVERSION 1,1,77,0
+FILEVERSION 1,1,80,0
+PRODUCTVERSION 1,1,80,0
  FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
  FILEFLAGS 0
  FILEOS VOS_NT_WINDOWS32
@@ -18,12 +18,13 @@ BEGIN
         BLOCK "040904B0"
         BEGIN
             VALUE "CompanyName", "MadMike\0"
+   VALUE "Author", "MadMike\0"
             VALUE "FileDescription", "Rune Gem Quick Upgrade for D2RLoader\0"
-            VALUE "FileVersion", "1.1.77.0\0"
+            VALUE "FileVersion", "1.1.80\0"
             VALUE "InternalName", "d2rl-rune-gem-quick-upgrade\0"
             VALUE "OriginalFilename", "d2rl-rune-gem-quick-upgrade.dll\0"
             VALUE "ProductName", "Rune Gem Quick Upgrade\0"
-            VALUE "ProductVersion", "1.1.77.0\0"
+            VALUE "ProductVersion", "1.1.80\0"
         END
     END
     BLOCK "VarFileInfo"

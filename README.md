@@ -1,5 +1,7 @@
 # Rune Gem Quick Upgrade
 
+Current release: **1.1.80**. Windows x64; **D2RLoader 1.4.1-beta / Plugin ABI 5**. Built with PluginSDK 0.5.0, pinned to `8d6bf3633554800f0f870d9ae84fc1935ce223a3`. Existing native byte/layout validation remains enabled.
+
 Rune Gem Quick Upgrade adds upgrade and downgrade shortcuts for supported materials in Diablo II: Resurrected Advanced Stash material slots.
 
 - Hold **Shift** and right-click a recipe's primary input slot to upgrade it.
@@ -26,7 +28,7 @@ When the local player is ready, the plugin marks Normal-quality stackable materi
 
 ## Requirements and compatibility
 
-- Windows, Diablo II: Resurrected, and D2RLoader with PluginSDK ABI 4 support.
+- Windows, Diablo II: Resurrected, and D2RLoader with PluginSDK ABI 5 support.
 - An Advanced Stash mod with dedicated material slots and the required inventory, item, and thread services.
 - The plugin does not check or restrict the D2R game version. Its native hooks verify expected function bytes and UI vtables, and skip those paths when the structures do not match.
 - When available, `bankexpansionlayouthd.json` supplies the item codes for dedicated material slots. If it is missing, the plugin uses its built-in item-code list. Slot recognition does not depend on screen coordinates.
@@ -92,3 +94,12 @@ After successful first-run setup, the plugin records a completion token in its T
 Later launches still read the installed tables for recipe selection. If a required table is removed, restore it or reset the token to copy it again.
 
 To rerun setup intentionally, close the game and set `complete = false` in the relevant token section (`[installation]` by default).
+
+
+## Testing update 1.1.78
+
+Skips native inventory-slot reads when temporary material hiding is inactive. Built with the documented SDK 0.5.0 / Plugin ABI 5 interface. Native hook targets and expected-byte witnesses are unchanged. In-game verification is pending.
+
+## Optional redistribution credit
+
+If you redistribute this plugin or a modified version, credit to **MadMike** in your README or release description is appreciated. This credit is optional under the MIT License and is not an additional license condition. MIT's copyright and license notice requirements still apply.
