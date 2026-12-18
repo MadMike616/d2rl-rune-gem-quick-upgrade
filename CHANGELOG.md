@@ -1,4 +1,6 @@
-# Rune Gem Quick Upgrade 1.1.80
+# Changelog
+
+## 1.1.80
 
 - Restore upgrade/downgrade input handling on D2RLoader 1.4.1.
 - Handle equivalent three-character item-code padding correctly.
